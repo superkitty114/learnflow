@@ -1,0 +1,611 @@
+// LearnFlow data model.
+//
+// Default provider is SQLite so the app runs with zero infrastructure setup.
+// To move to Postgres, change `provider` to "postgresql" and point DATABASE_URL
+// at your database - no other change is required (the schema deliberately avoids
+// provider-specific features such as native enums and scalar lists).
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// ---------------------------------------------------------------------------
+// Accounts and authentication
+// ---------------------------------------------------------------------------
+
+model User {
+  id            String    @id @default(cuid())
+  name          String?
+  email         String    @unique
+  emailVerified DateTime?
+  image         String?
+  passwordHash  String?
+  plan          String    @default("free")
+  timezone      String    @default("UTC")
+
+  xp            Int     @default(0)
+  streakCount   Int     @default(0)
+  streakLastDay String?
+  studyMinutes  Int     @default(0)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  accounts   Account[]
+  sessions   Session[]
+  tokens     Token[]
+  courses    Course[]
+  notes      Note[]
+  sources    Source[]
+  decks      Deck[]
+  flashcards Flashcard[]
+  cardStates CardState[]
+  reviewLogs ReviewLog[]
+  quizzes    Quiz[]
+  attempts   QuizAttempt[]
+  mastery    TopicMastery[]
+  videos     VideoProject[]
+  threads    ChatThread[]
+  plans      StudyPlan[]
+  studyTasks StudyTask[]
+  jobs       Job[]
+  activity   ActivityLog[]
+}
+
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String?
+  access_token      String?
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String?
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+  @@index([userId])
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+}
+
+/// Single-use tokens for email confirmation and password resets.
+/// Only a SHA-256 hash of the token is stored.
+model Token {
+  id        String    @id @default(cuid())
+  userId    String
+  type      String // EMAIL_VERIFY | PASSWORD_RESET
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, type])
+}
+
+// ---------------------------------------------------------------------------
+// Content
+// ---------------------------------------------------------------------------
+
+model Course {
+  id        String   @id @default(cuid())
+  userId    String
+  name      String
+  code      String?
+  term      String?
+  color     String   @default("violet")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user    User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  notes   Note[]
+  decks   Deck[]
+  quizzes Quiz[]
+  plans   StudyPlan[]
+  threads ChatThread[]
+
+  @@index([userId])
+}
+
+model Note {
+  id       String  @id @default(cuid())
+  userId   String
+  courseId String?
+
+  title      String
+  sourceType String  @default("MANUAL") // AUDIO | DOCUMENT | MANUAL | MIXED
+  status     String  @default("READY") // DRAFT | TRANSCRIBING | ENHANCING | READY | ERROR
+  rawText    String  @default("")
+  enhanced   String? // AI-polished markdown
+  summary    String?
+  outline    String? // JSON array of headings
+  tags       String  @default("") // comma separated
+  wordCount  Int     @default(0)
+  archived   Boolean @default(false)
+  error      String?
+
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  lastStudiedAt DateTime?
+
+  user     User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  course   Course?        @relation(fields: [courseId], references: [id], onDelete: SetNull)
+  sources  Source[]
+  chunks   NoteChunk[]
+  keyTerms KeyTerm[]
+  decks    Deck[]
+  quizzes  Quiz[]
+  videos   VideoProject[]
+  threads  ChatThread[]
+  tasks    StudyTask[]
+
+  @@index([userId, updatedAt])
+  @@index([courseId])
+}
+
+model Source {
+  id     String  @id @default(cuid())
+  userId String
+  noteId String?
+
+  kind          String // AUDIO | FILE | TEXT
+  filename      String
+  mimeType      String
+  sizeBytes     Int      @default(0)
+  storageKey    String?
+  durationSec   Int?
+  pageCount     Int?
+  extractedText String   @default("")
+  status        String   @default("READY") // PENDING | PROCESSING | READY | ERROR
+  error         String?
+  provider      String?
+  createdAt     DateTime @default(now())
+
+  user     User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  note     Note?               @relation(fields: [noteId], references: [id], onDelete: Cascade)
+  segments TranscriptSegment[]
+
+  @@index([userId])
+  @@index([noteId])
+}
+
+model TranscriptSegment {
+  id       String  @id @default(cuid())
+  sourceId String
+  index    Int
+  startMs  Int
+  endMs    Int
+  speaker  String?
+  text     String
+
+  source Source @relation(fields: [sourceId], references: [id], onDelete: Cascade)
+
+  @@index([sourceId, index])
+}
+
+/// Retrieval unit for the AI tutor. Kept small so citations point at a
+/// specific passage rather than a whole note.
+model NoteChunk {
+  id      String @id @default(cuid())
+  noteId  String
+  index   Int
+  heading String @default("")
+  text    String
+  tokens  Int    @default(0)
+
+  note Note @relation(fields: [noteId], references: [id], onDelete: Cascade)
+
+  @@index([noteId, index])
+}
+
+model KeyTerm {
+  id         String @id @default(cuid())
+  noteId     String
+  term       String
+  definition String
+  importance Int    @default(2) // 1 = nice to know, 3 = exam critical
+
+  note Note @relation(fields: [noteId], references: [id], onDelete: Cascade)
+
+  @@index([noteId])
+}
+
+// ---------------------------------------------------------------------------
+// Flashcards (SM-2 spaced repetition)
+// ---------------------------------------------------------------------------
+
+model Deck {
+  id          String   @id @default(cuid())
+  userId      String
+  noteId      String?
+  courseId    String?
+  title       String
+  description String   @default("")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  user   User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  note   Note?       @relation(fields: [noteId], references: [id], onDelete: Cascade)
+  course Course?     @relation(fields: [courseId], references: [id], onDelete: SetNull)
+  cards  Flashcard[]
+
+  @@index([userId])
+}
+
+model Flashcard {
+  id     String @id @default(cuid())
+  deckId String
+  userId String
+
+  front      String
+  back       String
+  hint       String?
+  topic      String  @default("")
+  difficulty Int     @default(2) // 1 easy, 2 medium, 3 hard
+  starred    Boolean @default(false)
+  order      Int     @default(0)
+
+  createdAt DateTime @default(now())
+
+  deck    Deck        @relation(fields: [deckId], references: [id], onDelete: Cascade)
+  user    User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  state   CardState?
+  reviews ReviewLog[]
+
+  @@index([deckId, order])
+  @@index([userId])
+}
+
+model CardState {
+  id     String @id @default(cuid())
+  cardId String @unique
+  userId String
+
+  ease         Float     @default(2.5)
+  intervalDays Float     @default(0)
+  repetitions  Int       @default(0)
+  lapses       Int       @default(0)
+  dueAt        DateTime  @default(now())
+  lastGrade    Int?
+  lastReviewed DateTime?
+  learning     Boolean   @default(true)
+
+  card Flashcard @relation(fields: [cardId], references: [id], onDelete: Cascade)
+  user User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, dueAt])
+}
+
+model ReviewLog {
+  id         String   @id @default(cuid())
+  cardId     String
+  userId     String
+  grade      Int
+  elapsedMs  Int      @default(0)
+  reviewedAt DateTime @default(now())
+
+  card Flashcard @relation(fields: [cardId], references: [id], onDelete: Cascade)
+  user User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, reviewedAt])
+}
+
+// ---------------------------------------------------------------------------
+// Quizzes and exams
+// ---------------------------------------------------------------------------
+
+model Quiz {
+  id       String  @id @default(cuid())
+  userId   String
+  noteId   String?
+  courseId String?
+
+  title        String
+  mode         String @default("PRACTICE") // PRACTICE | EXAM | ADAPTIVE | WEAK_AREAS
+  difficulty   String @default("mixed") // easy | medium | hard | mixed
+  timeLimitSec Int?
+  instructions String @default("")
+
+  createdAt DateTime @default(now())
+
+  user      User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  note      Note?         @relation(fields: [noteId], references: [id], onDelete: Cascade)
+  course    Course?       @relation(fields: [courseId], references: [id], onDelete: SetNull)
+  questions Question[]
+  attempts  QuizAttempt[]
+
+  @@index([userId, createdAt])
+}
+
+model Question {
+  id     String @id @default(cuid())
+  quizId String
+  index  Int
+
+  type        String // MCQ | MULTI | TF | SHORT | LONG | CLOZE
+  prompt      String
+  options     String  @default("[]") // JSON array of strings
+  correct     String  @default("[]") // JSON: indices for MCQ/MULTI/TF, model answer for SHORT/LONG/CLOZE
+  explanation String  @default("")
+  rubric      String  @default("") // grading criteria for SHORT/LONG
+  topic       String  @default("")
+  bloom       String  @default("understand") // remember|understand|apply|analyze|evaluate|create
+  difficulty  String  @default("medium")
+  points      Int     @default(1)
+  sourceQuote String? // passage from the notes this question is grounded in
+
+  quiz    Quiz     @relation(fields: [quizId], references: [id], onDelete: Cascade)
+  answers Answer[]
+
+  @@index([quizId, index])
+}
+
+model QuizAttempt {
+  id     String @id @default(cuid())
+  quizId String
+  userId String
+
+  startedAt   DateTime  @default(now())
+  submittedAt DateTime?
+  score       Float     @default(0)
+  maxScore    Float     @default(0)
+  durationSec Int       @default(0)
+  feedback    String? // overall AI feedback
+
+  quiz    Quiz     @relation(fields: [quizId], references: [id], onDelete: Cascade)
+  user    User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  answers Answer[]
+
+  @@index([userId, startedAt])
+  @@index([quizId])
+}
+
+model Answer {
+  id         String @id @default(cuid())
+  attemptId  String
+  questionId String
+
+  response      String  @default("") // JSON: indices array or free text
+  isCorrect     Boolean @default(false)
+  pointsAwarded Float   @default(0)
+  aiFeedback    String?
+  confidence    Int? // 1-3, self reported; powers calibration analytics
+
+  attempt  QuizAttempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+  question Question    @relation(fields: [questionId], references: [id], onDelete: Cascade)
+
+  @@unique([attemptId, questionId])
+}
+
+/// Rolling per-topic mastery, used to target adaptive quizzes at weak areas.
+model TopicMastery {
+  id       String  @id @default(cuid())
+  userId   String
+  noteId   String?
+  courseId String?
+  topic    String
+
+  correct    Int      @default(0)
+  attempts   Int      @default(0)
+  mastery    Float    @default(0) // 0..1
+  lastSeenAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, noteId, topic])
+  @@index([userId, mastery])
+}
+
+// ---------------------------------------------------------------------------
+// Video explainers
+// ---------------------------------------------------------------------------
+
+model VideoProject {
+  id     String @id @default(cuid())
+  userId String
+  noteId String
+
+  title           String
+  status          String  @default("DRAFT") // DRAFT | PLANNING | STORYBOARDED | RENDERING | READY | ERROR
+  style           String  @default("clean-3d-explainer")
+  aspectRatio     String  @default("16:9")
+  targetSeconds   Int     @default(180)
+  audience        String  @default("undergraduate")
+  narrationScript String? // full stitched narration
+  provider        String  @default("higgsfield")
+  error           String?
+  progress        Int     @default(0)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user   User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  note   Note         @relation(fields: [noteId], references: [id], onDelete: Cascade)
+  topics VideoTopic[]
+  scenes Scene[]
+
+  @@index([userId, createdAt])
+}
+
+model VideoTopic {
+  id        String @id @default(cuid())
+  projectId String
+  index     Int
+
+  title             String
+  summary           String
+  learningObjective String @default("")
+  keyPoints         String @default("[]") // JSON array
+
+  project VideoProject @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  scenes  Scene[]
+
+  @@index([projectId, index])
+}
+
+/// One storyboard beat. Everything Higgsfield is told to render lives here so
+/// the user can review and edit the brief before any credits are spent.
+model Scene {
+  id        String  @id @default(cuid())
+  projectId String
+  topicId   String?
+  index     Int
+
+  narration       String
+  onScreenText    String @default("")
+  visualDirection String @default("")
+  graphics        String @default("[]") // JSON array of explicit graphic elements
+  cameraMotion    String @default("slow push in")
+  transition      String @default("cut")
+  durationSec     Int    @default(8)
+  imagePrompt     String @default("") // keyframe prompt sent to the image model
+  motionPrompt    String @default("") // motion prompt sent to the video model
+  negativePrompt  String @default("")
+
+  status            String  @default("PENDING") // PENDING | QUEUED | RENDERING | READY | ERROR
+  keyframeUrl       String?
+  videoUrl          String?
+  providerRequestId String?
+  error             String?
+
+  project VideoProject @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  topic   VideoTopic?  @relation(fields: [topicId], references: [id], onDelete: SetNull)
+
+  @@index([projectId, index])
+}
+
+// ---------------------------------------------------------------------------
+// AI tutor, study plans, jobs, activity
+// ---------------------------------------------------------------------------
+
+model ChatThread {
+  id       String  @id @default(cuid())
+  userId   String
+  noteId   String?
+  courseId String?
+  title    String  @default("New chat")
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user     User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  note     Note?         @relation(fields: [noteId], references: [id], onDelete: Cascade)
+  course   Course?       @relation(fields: [courseId], references: [id], onDelete: SetNull)
+  messages ChatMessage[]
+
+  @@index([userId, updatedAt])
+}
+
+model ChatMessage {
+  id        String   @id @default(cuid())
+  threadId  String
+  role      String // user | assistant
+  content   String
+  citations String   @default("[]") // JSON array of {noteId, chunkIndex, quote}
+  createdAt DateTime @default(now())
+
+  thread ChatThread @relation(fields: [threadId], references: [id], onDelete: Cascade)
+
+  @@index([threadId, createdAt])
+}
+
+model StudyPlan {
+  id        String    @id @default(cuid())
+  userId    String
+  courseId  String?
+  title     String
+  examDate  DateTime?
+  createdAt DateTime  @default(now())
+
+  user   User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  course Course?     @relation(fields: [courseId], references: [id], onDelete: SetNull)
+  tasks  StudyTask[]
+
+  @@index([userId])
+}
+
+model StudyTask {
+  id     String  @id @default(cuid())
+  planId String
+  userId String
+  noteId String?
+
+  day         Int // days from plan start
+  title       String
+  description String  @default("")
+  estMinutes  Int     @default(30)
+  kind        String  @default("review") // review | flashcards | quiz | watch | read
+  done        Boolean @default(false)
+
+  plan StudyPlan @relation(fields: [planId], references: [id], onDelete: Cascade)
+  user User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  note Note?     @relation(fields: [noteId], references: [id], onDelete: SetNull)
+
+  @@index([planId, day])
+  @@index([userId, done])
+}
+
+/// Generic async work queue (transcription, enhancement, video renders).
+model Job {
+  id     String @id @default(cuid())
+  userId String
+
+  type     String // TRANSCRIBE | ENHANCE | VIDEO_RENDER | ...
+  status   String  @default("QUEUED") // QUEUED | RUNNING | DONE | ERROR
+  progress Int     @default(0)
+  payload  String  @default("{}")
+  result   String  @default("{}")
+  error    String?
+
+  entityId String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, status])
+  @@index([entityId])
+}
+
+model ActivityLog {
+  id        String   @id @default(cuid())
+  userId    String
+  type      String // note_created | quiz_completed | cards_reviewed | video_rendered
+  minutes   Int      @default(0)
+  xp        Int      @default(0)
+  meta      String   @default("{}")
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+}
