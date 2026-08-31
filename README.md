@@ -80,6 +80,12 @@ optional, and each feature either hides itself or explains exactly which key it 
 
 `ANTHROPIC_MODEL` defaults to `claude-opus-5`. See `.env.example` for the full list.
 
+**Identity-linked keys.** If your Anthropic key belongs to an organisation that uses workspaces,
+every request must name the workspace it acts in, and the API returns
+`anthropic-workspace-id is required` until it does. Set `ANTHROPIC_WORKSPACE_ID` to the id from the
+Anthropic Console (workspace settings) and it is sent as a default header. A key that isn't
+identity-linked needs nothing.
+
 ### Transcription
 
 Set `TRANSCRIPTION_PROVIDER` to pick one explicitly, or leave it blank and the first key present

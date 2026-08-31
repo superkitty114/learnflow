@@ -14,6 +14,9 @@ export const env = {
 
   anthropicKey: str("ANTHROPIC_API_KEY"),
   anthropicModel: str("ANTHROPIC_MODEL", "claude-opus-5"),
+  /** Required when the API key is identity-linked to an org with workspaces.
+   *  Found in the Anthropic Console under the workspace's settings. */
+  anthropicWorkspaceId: str("ANTHROPIC_WORKSPACE_ID"),
 
   transcriptionProvider: str("TRANSCRIPTION_PROVIDER"),
   deepgramKey: str("DEEPGRAM_API_KEY"),

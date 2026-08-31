@@ -12,8 +12,52 @@ export function anthropic() {
       "Claude isn't connected yet. Add ANTHROPIC_API_KEY to your environment to turn on the AI features.",
     );
   }
-  if (!client) client = new Anthropic({ apiKey: env.anthropicKey });
+  if (!client) {
+    client = new Anthropic({
+      apiKey: env.anthropicKey,
+      // Identity-linked keys must name the workspace the request acts in.
+      defaultHeaders: env.anthropicWorkspaceId
+        ? { "anthropic-workspace-id": env.anthropicWorkspaceId }
+        : undefined,
+    });
+  }
   return client;
+}
+
+/**
+ * Turns an SDK error into something the person using the app can act on.
+ * Configuration mistakes are by far the most common failure in practice, and a
+ * raw 500 tells nobody which key or header is wrong.
+ */
+export function describeAnthropicError(error: unknown): HttpError {
+  if (!(error instanceof Anthropic.APIError)) {
+    return new HttpError(502, error instanceof Error ? error.message : "Claude request failed");
+  }
+
+  const detail = typeof error.message === "string" ? error.message : "";
+
+  if (detail.includes("anthropic-workspace-id")) {
+    return new HttpError(
+      503,
+      "This Anthropic key is linked to an organisation with workspaces, so it needs a workspace id. Set ANTHROPIC_WORKSPACE_ID in your environment - you'll find it in the Anthropic Console under the workspace's settings.",
+    );
+  }
+  if (error instanceof Anthropic.AuthenticationError) {
+    return new HttpError(503, "Anthropic rejected the API key. Check ANTHROPIC_API_KEY.");
+  }
+  if (error instanceof Anthropic.PermissionDeniedError) {
+    return new HttpError(503, "This Anthropic key isn't allowed to use that model or workspace.");
+  }
+  if (error instanceof Anthropic.RateLimitError) {
+    return new HttpError(429, "Anthropic is rate limiting this key. Try again in a moment.");
+  }
+  if (error.status === 400 && detail.includes("credit balance")) {
+    return new HttpError(402, "This Anthropic account is out of credit. Top it up to keep generating.");
+  }
+  if (error instanceof Anthropic.InternalServerError) {
+    return new HttpError(502, "Anthropic had a server error. Try again.");
+  }
+  return new HttpError(502, `Claude request failed: ${detail.slice(0, 300)}`);
 }
 
 export const MODEL = env.anthropicModel || "claude-opus-5";
@@ -50,18 +94,22 @@ export async function generateJson<T>({
   effort = "high",
   cacheSystem = true,
 }: JsonRequest<T>): Promise<T> {
-  const stream = anthropic().messages.stream({
-    model: MODEL,
-    max_tokens: maxTokens,
-    thinking: { type: "adaptive" },
-    output_config: { effort, format: { type: "json_schema", schema } },
-    system: cacheSystem
-      ? [{ type: "text", text: system, cache_control: { type: "ephemeral" } }]
-      : system,
-    messages: [{ role: "user", content: prompt }],
-  });
-
-  const message = await stream.finalMessage();
+  let message: Anthropic.Message;
+  try {
+    const stream = anthropic().messages.stream({
+      model: MODEL,
+      max_tokens: maxTokens,
+      thinking: { type: "adaptive" },
+      output_config: { effort, format: { type: "json_schema", schema } },
+      system: cacheSystem
+        ? [{ type: "text", text: system, cache_control: { type: "ephemeral" } }]
+        : system,
+      messages: [{ role: "user", content: prompt }],
+    });
+    message = await stream.finalMessage();
+  } catch (error) {
+    throw describeAnthropicError(error);
+  }
 
   if (message.stop_reason === "refusal") {
     throw new HttpError(
@@ -127,7 +175,7 @@ export function streamText(options: {
           .join("");
         send({ type: "done", text, refused: final.stop_reason === "refusal" });
       } catch (error) {
-        send({ type: "error", message: error instanceof Error ? error.message : "Stream failed" });
+        send({ type: "error", message: describeAnthropicError(error).message });
       } finally {
         controller.close();
       }
@@ -142,15 +190,20 @@ export async function generateText(options: {
   maxTokens?: number;
   effort?: Effort;
 }) {
-  const stream = anthropic().messages.stream({
-    model: MODEL,
-    max_tokens: options.maxTokens ?? 16000,
-    thinking: { type: "adaptive" },
-    output_config: { effort: options.effort ?? "high" },
-    system: [{ type: "text", text: options.system, cache_control: { type: "ephemeral" } }],
-    messages: [{ role: "user", content: options.prompt }],
-  });
-  const message = await stream.finalMessage();
+  let message: Anthropic.Message;
+  try {
+    const stream = anthropic().messages.stream({
+      model: MODEL,
+      max_tokens: options.maxTokens ?? 16000,
+      thinking: { type: "adaptive" },
+      output_config: { effort: options.effort ?? "high" },
+      system: [{ type: "text", text: options.system, cache_control: { type: "ephemeral" } }],
+      messages: [{ role: "user", content: options.prompt }],
+    });
+    message = await stream.finalMessage();
+  } catch (error) {
+    throw describeAnthropicError(error);
+  }
   if (message.stop_reason === "refusal") throw new HttpError(422, "Claude declined this request.");
   return message.content
     .filter((b): b is Anthropic.TextBlock => b.type === "text")
