@@ -1,0 +1,345 @@
+@import "tailwindcss";
+
+/* ---------------------------------------------------------------------------
+   LearnFlow — "study desk" theme.
+
+   The visual language is a scholar's desk: warm paper, printed ink, a ruled
+   margin, and a vermilion pencil for what matters. Two palettes share the same
+   token names, so every component is written once.
+   --------------------------------------------------------------------------- */
+
+@theme {
+  --font-display: "Fraunces", "Iowan Old Style", Georgia, serif;
+  --font-sans: "Karla", "Helvetica Neue", Helvetica, sans-serif;
+  --font-mono: "IBM Plex Mono", "SF Mono", Menlo, monospace;
+
+  --color-paper: var(--paper);
+  --color-raised: var(--raised);
+  --color-sunken: var(--sunken);
+  --color-ink: var(--ink);
+  --color-soft: var(--ink-soft);
+  --color-faint: var(--ink-faint);
+  --color-rule: var(--rule);
+  --color-accent: var(--accent);
+  --color-accent-soft: var(--accent-soft);
+  --color-teal: var(--teal);
+  --color-gold: var(--gold);
+
+  --radius-card: 4px;
+}
+
+:root {
+  --paper: #f4f0e6;
+  --raised: #fffdf7;
+  --sunken: #eae4d5;
+  --ink: #1a1712;
+  --ink-soft: #5b564a;
+  --ink-faint: #8a8375;
+  --rule: #d9d1bd;
+  --accent: #bf3f26;
+  --accent-soft: #f6e2dc;
+  --teal: #12605a;
+  --gold: #a8762a;
+  --grain-opacity: 0.5;
+  --shadow-lift: 0 1px 0 var(--rule), 0 8px 24px -18px rgba(26, 23, 18, 0.5);
+  color-scheme: light;
+}
+
+[data-theme="night"] {
+  --paper: #131210;
+  --paper-tint: #16130f;
+  --raised: #1c1a16;
+  --sunken: #0e0d0b;
+  --ink: #f2ece0;
+  --ink-soft: #a49c8c;
+  --ink-faint: #756e60;
+  --rule: #2e2a23;
+  --accent: #e2664a;
+  --accent-soft: #2a1b16;
+  --teal: #4ebca6;
+  --gold: #d6a441;
+  --grain-opacity: 0.22;
+  --shadow-lift: 0 1px 0 var(--rule), 0 12px 32px -20px rgba(0, 0, 0, 0.9);
+  color-scheme: dark;
+}
+
+* {
+  border-color: var(--rule);
+}
+
+html {
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+body {
+  background-color: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: 15px;
+  line-height: 1.6;
+  font-feature-settings: "kern", "liga", "calt";
+  min-height: 100vh;
+}
+
+/* Paper grain. One fixed layer, so it never repaints on scroll. */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  opacity: var(--grain-opacity);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)' opacity='0.35'/%3E%3C/svg%3E");
+  mix-blend-mode: multiply;
+}
+
+[data-theme="night"] body::before {
+  mix-blend-mode: screen;
+}
+
+h1, h2, h3, h4 {
+  font-family: var(--font-display);
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  font-variation-settings: "SOFT" 0, "WONK" 1;
+  line-height: 1.15;
+}
+
+/* --- Reusable pieces -------------------------------------------------------- */
+
+/* These live in the components layer so Tailwind utilities still win - a
+   `.btn md:hidden` must actually hide. */
+@layer components {
+
+  .eyebrow {
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    color: var(--ink-faint);
+  }
+
+  .card {
+    background: var(--raised);
+    border: 1px solid var(--rule);
+    border-radius: 4px;
+    box-shadow: var(--shadow-lift);
+  }
+
+  /* The ruled sheet a note is written on. */
+  .ruled {
+    background-image: repeating-linear-gradient(
+      to bottom,
+      transparent,
+      transparent 31px,
+      color-mix(in srgb, var(--rule) 55%, transparent) 31px,
+      color-mix(in srgb, var(--rule) 55%, transparent) 32px
+    );
+    background-position: 0 6px;
+  }
+
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    font-size: 13.5px;
+    font-weight: 600;
+    letter-spacing: 0.01em;
+    padding: 0.6rem 1.05rem;
+    border-radius: 3px;
+    border: 1px solid transparent;
+    cursor: pointer;
+    transition: transform 0.12s ease, background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+    white-space: nowrap;
+  }
+  .btn:active:not(:disabled) { transform: translateY(1px); }
+  .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+
+  .btn-primary { background: var(--accent); color: #fff8f4; }
+  .btn-primary:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 85%, #000); }
+
+  .btn-ink { background: var(--ink); color: var(--paper); }
+  .btn-ink:hover:not(:disabled) { background: color-mix(in srgb, var(--ink) 85%, var(--accent)); }
+
+  .btn-ghost { background: transparent; color: var(--ink); border-color: var(--rule); }
+  .btn-ghost:hover:not(:disabled) { background: var(--sunken); border-color: var(--ink-faint); }
+
+  .btn-quiet { background: transparent; color: var(--ink-soft); padding: 0.4rem 0.6rem; }
+  .btn-quiet:hover:not(:disabled) { color: var(--accent); }
+
+  .field {
+    width: 100%;
+    background: var(--raised);
+    border: 1px solid var(--rule);
+    border-radius: 3px;
+    padding: 0.62rem 0.8rem;
+    font-size: 14.5px;
+    color: var(--ink);
+    font-family: inherit;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  }
+  .field::placeholder { color: var(--ink-faint); }
+  .field:focus {
+    outline: none;
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent);
+  }
+
+  .label {
+    display: block;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--ink-soft);
+    margin-bottom: 0.35rem;
+  }
+
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    padding: 0.2rem 0.5rem;
+    border: 1px solid var(--rule);
+    border-radius: 2px;
+    color: var(--ink-soft);
+    background: var(--paper);
+  }
+
+  .link-underline {
+    text-decoration: underline;
+    text-decoration-color: color-mix(in srgb, var(--accent) 50%, transparent);
+    text-underline-offset: 3px;
+    text-decoration-thickness: 1.5px;
+  }
+  .link-underline:hover { text-decoration-color: var(--accent); }
+}
+
+/* --- Rendered note body ----------------------------------------------------- */
+
+.prose-note { font-size: 16px; line-height: 1.72; color: var(--ink); }
+.prose-note > * + * { margin-top: 0.95em; }
+.prose-note h1 { font-size: 1.85rem; margin-top: 0; }
+.prose-note h2 {
+  font-size: 1.32rem;
+  margin-top: 2em;
+  padding-bottom: 0.3rem;
+  border-bottom: 1px solid var(--rule);
+}
+.prose-note h3 { font-size: 1.08rem; margin-top: 1.6em; color: var(--ink); }
+.prose-note ul, .prose-note ol { padding-left: 1.35rem; }
+.prose-note ul { list-style: none; }
+.prose-note ul > li { position: relative; }
+.prose-note ul > li::before {
+  content: "";
+  position: absolute;
+  left: -0.95rem;
+  top: 0.72em;
+  width: 5px;
+  height: 5px;
+  background: var(--accent);
+  border-radius: 50%;
+}
+.prose-note ol { list-style: decimal; }
+.prose-note li + li { margin-top: 0.35em; }
+.prose-note strong { font-weight: 700; color: var(--ink); }
+.prose-note code {
+  font-family: var(--font-mono);
+  font-size: 0.87em;
+  background: var(--sunken);
+  padding: 0.12em 0.36em;
+  border-radius: 2px;
+}
+.prose-note pre {
+  background: var(--sunken);
+  border: 1px solid var(--rule);
+  padding: 0.9rem 1rem;
+  border-radius: 3px;
+  overflow-x: auto;
+}
+.prose-note pre code { background: none; padding: 0; }
+.prose-note table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+  display: block;
+  overflow-x: auto;
+}
+.prose-note th, .prose-note td {
+  border: 1px solid var(--rule);
+  padding: 0.5rem 0.7rem;
+  text-align: left;
+}
+.prose-note th { background: var(--sunken); font-weight: 700; }
+
+/* Claude's additions are visually distinct from the lecturer's words. */
+.prose-note blockquote {
+  border-left: 2px solid var(--teal);
+  background: color-mix(in srgb, var(--teal) 7%, transparent);
+  padding: 0.7rem 1rem;
+  margin-left: 0;
+  font-size: 14.5px;
+  color: var(--ink-soft);
+  border-radius: 0 3px 3px 0;
+}
+.prose-note blockquote strong { color: var(--teal); }
+
+/* --- Motion ----------------------------------------------------------------- */
+
+@keyframes rise {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
+.rise { animation: rise 0.45s cubic-bezier(0.2, 0.7, 0.3, 1) both; }
+
+@keyframes pulse-rec {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.45; transform: scale(0.86); }
+}
+.rec-dot { animation: pulse-rec 1.4s ease-in-out infinite; }
+
+@keyframes shimmer {
+  from { background-position: -200% 0; }
+  to { background-position: 200% 0; }
+}
+.shimmer {
+  background: linear-gradient(
+    90deg,
+    var(--sunken) 25%,
+    color-mix(in srgb, var(--sunken) 60%, var(--raised)) 50%,
+    var(--sunken) 75%
+  );
+  background-size: 200% 100%;
+  animation: shimmer 1.6s linear infinite;
+}
+
+@keyframes flip-in {
+  from { transform: rotateX(-90deg); opacity: 0; }
+  to { transform: rotateX(0); opacity: 1; }
+}
+.flip-face { animation: flip-in 0.32s cubic-bezier(0.2, 0.8, 0.3, 1) both; transform-origin: center top; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+::selection { background: color-mix(in srgb, var(--accent) 26%, transparent); }
+
+::-webkit-scrollbar { width: 11px; height: 11px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb {
+  background: var(--rule);
+  border-radius: 6px;
+  border: 3px solid var(--paper);
+}
+::-webkit-scrollbar-thumb:hover { background: var(--ink-faint); }
